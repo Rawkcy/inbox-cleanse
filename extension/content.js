@@ -13,7 +13,7 @@
 
   let aborted = false;
   let running = false;
-  const finish = () => { running = false; IC.removePanel(); };
+  let runId = 0;
   const sleep = (ms) => new Promise(r => setTimeout(r, ms));
   const pacing = () => sleep(1500 + Math.random() * 1500);
 
@@ -49,15 +49,15 @@
     }, { timeoutMs: 10000 });
   }
 
-  async function scan(update) {
+  async function scan(update, stale) {
     const tally = IC.createTally();
     let scanned = 0;
     for (const query of SCAN_QUERIES) {
-      if (aborted) return null;
+      if (stale()) return null;
       const targetHash = IC.navigateToSearch(query);
       if (!(await waitForListChange(targetHash))) continue; // empty category — fine
       for (;;) {
-        if (aborted) return null;
+        if (stale()) return null;
         const snapshot = rowsSnapshot();
         snapshot.forEach(r => IC.addEmail(tally, r));
         scanned = tally.seenMsgIds.size;
@@ -99,40 +99,46 @@
     return { status: 'done', note: '' };
   }
 
-  async function execute(selected, senders) {
-    aborted = false;
-    const update = IC.showProgress('Unsubscribing…', () => { aborted = true; });
-    const results = [];
-    const targets = senders.filter(s => selected.has(s.email));
-    for (const [i, sender] of targets.entries()) {
-      if (aborted) break;
-      update(`(${i + 1}/${targets.length}) ${sender.name}`);
-      try {
-        results.push({ ...sender, ...(await unsubscribeSender(sender, update)) });
-      } catch (e) {
-        console.warn('[InboxCleanse]', sender.email, e);
-        results.push({ ...sender, status: 'failed', note: 'unexpected error (see console)' });
-      }
-      if (i < targets.length - 1 && !aborted) await pacing();
-    }
-    for (const sender of targets.slice(results.length)) {
-      results.push({ ...sender, status: 'aborted', note: '' });
-    }
-    IC.showReport(results, finish);
-  }
-
-  function pickSenders(senders) {
-    IC.showChecklist(senders,
-      (selected) => IC.showConfirmGate(selected.size,
-        () => execute(selected, senders),
-        () => pickSenders(senders)),
-      finish);
-  }
-
   async function run() {
     if (running) return;
     running = true;
     aborted = false;
+    const myId = ++runId;
+    // Per-run terminal cleanup; a stale run's finish() must not touch a newer run.
+    const finish = () => { if (myId === runId) { running = false; IC.removePanel(); } };
+    const stale = () => myId !== runId || aborted;
+
+    async function execute(selected, senders) {
+      aborted = false;
+      const update = IC.showProgress('Unsubscribing…', () => { aborted = true; });
+      const results = [];
+      const targets = senders.filter(s => selected.has(s.email));
+      for (const [i, sender] of targets.entries()) {
+        if (stale()) break;
+        update(`(${i + 1}/${targets.length}) ${sender.name}`);
+        try {
+          results.push({ ...sender, ...(await unsubscribeSender(sender, update)) });
+        } catch (e) {
+          console.warn('[InboxCleanse]', sender.email, e);
+          results.push({ ...sender, status: 'failed', note: 'unexpected error (see console)' });
+        }
+        if (i < targets.length - 1 && !stale()) await pacing();
+      }
+      if (myId !== runId) return; // superseded — don't clobber the newer run's panel
+      for (const sender of targets.slice(results.length)) {
+        results.push({ ...sender, status: 'aborted', note: '' });
+      }
+      IC.showReport(results, finish);
+    }
+
+    function pickSenders(senders) {
+      IC.showChecklist(senders,
+        (selected) => IC.showConfirmGate(selected.size,
+          () => execute(selected, senders),
+          () => pickSenders(senders)),
+        finish);
+    }
+
     const update = IC.showProgress('Scanning your mailbox…', () => { aborted = true; finish(); });
     // Health check from the current list view before doing anything.
     const failures = await IC.selfTest();
@@ -147,8 +153,8 @@
       }
       return;
     }
-    const senders = await scan(update);
-    if (!senders) { finish(); return; } // aborted
+    const senders = await scan(update, stale);
+    if (!senders) { finish(); return; } // aborted or superseded
     if (!senders.length) {
       IC.showError('No bulk senders found in Promotions/Updates from the last 6 months.', finish);
       return;
