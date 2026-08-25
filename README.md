@@ -28,4 +28,25 @@ no data leaves your browser.
   with a clear message instead of misbehaving.
 
 ## Development
-Run unit tests: `node --test tests/`
+Run unit tests: `node --test tests/*.mjs`
+
+## Manual test checklist (run on a real Gmail account)
+
+Load the unpacked extension, open Gmail, then verify:
+
+1. [ ] 🧹 Cleanse button appears bottom-right; Gmail otherwise unaffected.
+2. [ ] Click it: scan progress counts up; senders/emails numbers look sane.
+3. [ ] Abort mid-scan: panel closes, nothing else happens.
+4. [ ] Checklist: sorted noisiest-first; filter box narrows rows;
+       "Select 10+" checks the right rows; counts match reality for a
+       couple of spot-checked senders (search `from:x` manually).
+5. [ ] Cancel from checklist: panel closes, nothing modified.
+6. [ ] Select ONE safe known-newsletter sender → Unsubscribe selected →
+       confirm gate shows count of 1 → Go.
+7. [ ] Extension opens the sender's latest email and clicks Gmail's
+       Unsubscribe; Gmail shows its own confirmation; report says
+       "✓ unsubscribed".
+8. [ ] Pick a personal sender (no unsubscribe button): report says
+       "needs your click" / manual.
+9. [ ] Report's "Review remaining emails" link opens a from:(...) search.
+10.[ ] Reload Gmail, run again: no duplicate FAB, no duplicate panels.
