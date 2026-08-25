@@ -63,7 +63,9 @@ const S = {
 };
 
 function navigateToSearch(query) {
-  window.location.hash = '#search/' + encodeURIComponent(query);
+  const hash = '#search/' + encodeURIComponent(query);
+  window.location.hash = hash;
+  return hash;
 }
 
 // Verifies critical selectors resolve on the current Gmail DOM.

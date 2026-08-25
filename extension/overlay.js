@@ -124,9 +124,10 @@ function showConfirmGate(count, onGo, onBack) {
 // results: [{ email, name, status: 'done'|'manual'|'skipped-spam'|'failed', note }]
 function showReport(results, onClose) {
   const panel = ensurePanel();
-  const cls = { done: 'ic-ok', manual: '', 'skipped-spam': 'ic-fail', failed: 'ic-fail' };
+  const cls = { done: 'ic-ok', manual: '', 'skipped-spam': 'ic-fail', failed: 'ic-fail', aborted: '' };
   const label = { done: '✓ unsubscribed', manual: '→ needs your click',
-    'skipped-spam': '⚠ looks like spam — use Report spam instead', failed: '✗ failed' };
+    'skipped-spam': '⚠ looks like spam — use Report spam instead', failed: '✗ failed',
+    aborted: '⏹ aborted' };
   const doneEmails = results.filter(r => r.status === 'done').map(r => r.email);
   const reviewQuery = doneEmails.length ? `from:(${doneEmails.join(' OR ')})` : null;
   panel.replaceChildren(

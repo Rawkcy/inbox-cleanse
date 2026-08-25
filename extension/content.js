@@ -12,6 +12,8 @@
   const PAGE_SETTLE_MS = 1200;
 
   let aborted = false;
+  let running = false;
+  const finish = () => { running = false; IC.removePanel(); };
   const sleep = (ms) => new Promise(r => setTimeout(r, ms));
   const pacing = () => sleep(1500 + Math.random() * 1500);
 
@@ -28,8 +30,16 @@
     });
   }
 
-  async function waitForListChange(prevFirstMsgId) {
-    // After navigation/pagination, wait until rows exist and differ.
+  async function waitForListChange(targetHash) {
+    // After navigation, wait until we're on the target hash and rows exist.
+    await sleep(PAGE_SETTLE_MS);
+    return IC.waitFor(
+      () => (window.location.hash === targetHash && IC.S.listRows().length ? IC.S.listRows() : null),
+      { timeoutMs: 10000 });
+  }
+
+  async function waitForPageChange(prevFirstMsgId) {
+    // After pagination (hash unchanged), wait until rows exist and differ.
     await sleep(PAGE_SETTLE_MS);
     return IC.waitFor(() => {
       const rows = IC.S.listRows();
@@ -44,9 +54,8 @@
     let scanned = 0;
     for (const query of SCAN_QUERIES) {
       if (aborted) return null;
-      const prevFirst = IC.S.listRows().length ? IC.S.rowMsgId(IC.S.listRows()[0]) : null;
-      IC.navigateToSearch(query);
-      if (!(await waitForListChange(prevFirst))) continue; // empty category — fine
+      const targetHash = IC.navigateToSearch(query);
+      if (!(await waitForListChange(targetHash))) continue; // empty category — fine
       for (;;) {
         if (aborted) return null;
         const snapshot = rowsSnapshot();
@@ -58,7 +67,7 @@
         if (IC.S.olderDisabled(older)) break;
         const firstId = snapshot.length ? snapshot[0].msgId : null;
         older.click();
-        if (!(await waitForListChange(firstId))) break;
+        if (!(await waitForPageChange(firstId))) break;
       }
     }
     return IC.toSortedSenders(tally);
@@ -66,12 +75,13 @@
 
   async function unsubscribeSender(sender, update) {
     update(`Opening latest email from ${sender.name}…`);
-    const prevFirst = IC.S.listRows().length ? IC.S.rowMsgId(IC.S.listRows()[0]) : null;
-    IC.navigateToSearch(`from:${sender.email} newer_than:6m`);
-    const rows = await waitForListChange(prevFirst);
+    const targetHash = IC.navigateToSearch(`from:${sender.email} newer_than:6m`);
+    const rows = await waitForListChange(targetHash);
     if (!rows) return { status: 'failed', note: 'no messages found' };
 
-    rows[0].click(); // open newest message
+    const firstRow = IC.S.listRows()[0]; // re-fetch at click time; rows may be stale
+    if (!firstRow) return { status: 'failed', note: 'no messages found' };
+    firstRow.click(); // open newest message
     const opened = await IC.waitFor(() => IC.S.openMessage());
     if (!opened) return { status: 'failed', note: 'could not open message' };
 
@@ -95,7 +105,7 @@
     const results = [];
     const targets = senders.filter(s => selected.has(s.email));
     for (const [i, sender] of targets.entries()) {
-      if (aborted) { results.push({ ...sender, status: 'failed', note: 'aborted' }); continue; }
+      if (aborted) break;
       update(`(${i + 1}/${targets.length}) ${sender.name}`);
       try {
         results.push({ ...sender, ...(await unsubscribeSender(sender, update)) });
@@ -103,9 +113,12 @@
         console.warn('[InboxCleanse]', sender.email, e);
         results.push({ ...sender, status: 'failed', note: 'unexpected error (see console)' });
       }
-      await pacing();
+      if (i < targets.length - 1 && !aborted) await pacing();
     }
-    IC.showReport(results, IC.removePanel);
+    for (const sender of targets.slice(results.length)) {
+      results.push({ ...sender, status: 'aborted', note: '' });
+    }
+    IC.showReport(results, finish);
   }
 
   function pickSenders(senders) {
@@ -113,25 +126,31 @@
       (selected) => IC.showConfirmGate(selected.size,
         () => execute(selected, senders),
         () => pickSenders(senders)),
-      IC.removePanel);
+      finish);
   }
 
   async function run() {
+    if (running) return;
+    running = true;
     aborted = false;
-    const update = IC.showProgress('Scanning your mailbox…', () => { aborted = true; IC.removePanel(); });
+    const update = IC.showProgress('Scanning your mailbox…', () => { aborted = true; finish(); });
     // Health check from the current list view before doing anything.
     const failures = await IC.selfTest();
     if (failures.length) {
-      IC.showError(
-        `Gmail's layout doesn't match what this extension expects (${failures.join(', ')}). ` +
-        `Gmail may have changed — the extension needs a small update. Nothing was modified.`,
-        IC.removePanel);
+      if (failures[0].startsWith('message list rows')) {
+        IC.showError('Open a Gmail list view (e.g. Inbox) before running Inbox Cleanse.', finish);
+      } else {
+        IC.showError(
+          `Gmail's layout doesn't match what this extension expects (${failures.join(', ')}). ` +
+          `Gmail may have changed — the extension needs a small update. Nothing was modified.`,
+          finish);
+      }
       return;
     }
     const senders = await scan(update);
-    if (!senders) { IC.removePanel(); return; } // aborted
+    if (!senders) { finish(); return; } // aborted
     if (!senders.length) {
-      IC.showError('No bulk senders found in Promotions/Updates from the last 6 months.', IC.removePanel);
+      IC.showError('No bulk senders found in Promotions/Updates from the last 6 months.', finish);
       return;
     }
     pickSenders(senders);
