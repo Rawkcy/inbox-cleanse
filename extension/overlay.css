@@ -1,0 +1,32 @@
+#ic-panel {
+  position: fixed; top: 64px; right: 16px; width: 420px; max-height: 80vh;
+  background: #fff; color: #202124; z-index: 2147483000;
+  border: 1px solid #dadce0; border-radius: 12px;
+  box-shadow: 0 8px 28px rgba(0,0,0,.25);
+  font: 13px/1.45 'Google Sans', Roboto, Arial, sans-serif;
+  display: flex; flex-direction: column;
+}
+#ic-panel header { padding: 12px 16px; font-weight: 600; font-size: 15px;
+  border-bottom: 1px solid #eee; display: flex; justify-content: space-between; }
+#ic-panel .ic-body { overflow-y: auto; padding: 8px 16px; flex: 1; }
+#ic-panel footer { padding: 12px 16px; border-top: 1px solid #eee;
+  display: flex; gap: 8px; justify-content: flex-end; }
+#ic-panel .ic-row { display: flex; gap: 8px; padding: 6px 0; align-items: baseline; }
+#ic-panel .ic-row .ic-meta { min-width: 0; }
+#ic-panel .ic-row .ic-name { font-weight: 600; }
+#ic-panel .ic-row .ic-sub { color: #5f6368; white-space: nowrap;
+  overflow: hidden; text-overflow: ellipsis; display: block; }
+#ic-panel .ic-count { margin-left: auto; color: #5f6368; white-space: nowrap; }
+#ic-panel button.ic-primary { background: #0b57d0; color: #fff; border: 0;
+  border-radius: 18px; padding: 8px 16px; cursor: pointer; }
+#ic-panel button.ic-secondary { background: #fff; color: #0b57d0;
+  border: 1px solid #dadce0; border-radius: 18px; padding: 8px 16px; cursor: pointer; }
+#ic-panel input[type="search"] { width: 100%; margin: 8px 0; padding: 6px 10px;
+  border: 1px solid #dadce0; border-radius: 6px; }
+#ic-fab { position: fixed; bottom: 24px; right: 24px; z-index: 2147483000;
+  background: #0b57d0; color: #fff; border: 0; border-radius: 24px;
+  padding: 12px 20px; font: 600 14px 'Google Sans', Roboto, sans-serif;
+  cursor: pointer; box-shadow: 0 4px 12px rgba(0,0,0,.3); }
+#ic-panel .ic-status { color: #5f6368; padding: 4px 0; }
+#ic-panel .ic-fail { color: #c5221f; }
+#ic-panel .ic-ok { color: #188038; }

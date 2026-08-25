@@ -1,0 +1,14 @@
+{
+  "manifest_version": 3,
+  "name": "Inbox Cleanse",
+  "version": "0.1.0",
+  "description": "Scan Gmail for bulk senders and bulk-unsubscribe via Gmail's own Unsubscribe button.",
+  "content_scripts": [
+    {
+      "matches": ["https://mail.google.com/*"],
+      "js": ["tally.js", "selectors.js", "overlay.js", "content.js"],
+      "css": ["overlay.css"],
+      "run_at": "document_idle"
+    }
+  ]
+}
